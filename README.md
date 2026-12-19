@@ -1,16 +1,28 @@
-# CVAT 3D Tools 2.2.0
+# CVAT 3D Lens 2.3.0
 
 Chỉnh hiển thị point cloud và chiếu cuboid 3D lên ảnh camera. Có bản **extension Chrome/Edge** và bản cài trực tiếp vào CVAT local. Các bộ calibration cài sẵn được đặt tên theo hướng trục.
+
+## Mặt đất và góc Z
+
+Mở **3D Tools → Mặt đất / góc Z**:
+
+1. Chọn box. Chọn trục hướng lên và đơn vị tọa độ; chế độ tự động lấy trục có hướng ra màn hình trong hệ box đã khai báo ở tab chiếu. Chưa biết hệ trục thì tool yêu cầu chọn, không đoán +Z.
+2. Bấm **Xem trước mặt đất**. Lưới xanh dùng một mặt phẳng cục bộ, không sửa nhãn. Bán kính mặc định 6 m, giới hạn dịch chuyển 2 m; sai số fit chỉ thể hiện độ khớp với điểm đã chọn, không phải độ chính xác mặt đất đo độc lập.
+3. Kiểm tra lưới trong các view rồi bấm **Đặt box đang chọn sát đất**, hoặc bật **Tự bám đất khi hoàn tất vẽ/sửa box**. Chỉ tọa độ theo trục đứng đổi; giữ nguyên tâm ngang, kích thước, góc quay và thuộc tính. Dùng CVAT Undo/Save như bình thường.
+4. Box khóa, hidden/outside, điểm đất quá ít/một phía hoặc dịch quá giới hạn sẽ được bỏ qua. Tự bám đất mặc định tắt, tắt lại khi đổi job/trang; chọn box, playback và xem trước không tự chỉnh nhãn. Một mặt phẳng không mô tả được đồng thời cầu vượt, bậc thang hoặc nhiều mặt đường.
+5. **Đồng bộ góc Z** dành cho một track: lấy Euler Z tại frame đang chọn cho các keyframe đang hiện, giữ các giá trị khác. Chỉ gọi đây là yaw theo mặt đất khi trục Z là trục đứng. Có hộp xác nhận, Save trước, ghi vào CVAT server rồi reload; **Khôi phục góc Z** chỉ phục hồi những frame vẫn giữ góc đã đồng bộ. Bản khôi phục gần nhất lưu trong localStorage của website; không dùng Ctrl+Z cho thao tác ghi server này.
+
+Ước lượng mặt đất và đồng bộ track dựa trên giao diện canvas/API đã có trong CVAT 2.84.0; cần thử trên bản CVAT thực tế trước khi dùng cho nhãn quan trọng. Kiểm tra tự động hiện dùng dữ liệu giả lập, không ghi nhãn vào CVAT đang chạy.
 
 ## Cài extension
 
 1. Mở `chrome://extensions` hoặc `edge://extensions`, bật **Developer mode**.
 2. Chọn **Load unpacked**, chọn thư mục `D:\AI_VinUni\tools\cvat-contrast\extension`.
-3. Mở website CVAT, bấm extension **CVAT 3D Tools → Bật trên website CVAT này**, cấp quyền cho tên miền đó.
+3. Mở website CVAT, bấm extension **CVAT 3D Lens → Bật trên website CVAT này**, cấp quyền cho tên miền đó.
 4. Mở job 3D; bấm **▦ 3D Tools** ở góc dưới bên phải.
 5. Trong **Box → ảnh 2D**, bấm **Nạp JSON** để nạp calibration. Có thể nạp file đã **Xuất cấu hình** từ bản local để giữ cả calibration và phép đổi trục.
 
-Gói nén: [cvat-3d-tools-extension.zip](cvat-3d-tools-extension.zip). Giải nén vào thư mục cố định rồi Load unpacked thư mục đó; giữ thư mục sau khi cài. Đây là bản cài thử, chưa phát hành trên Chrome Web Store/Edge Add-ons và chưa tự cài vào trình duyệt của bạn.
+Gói nén: [cvat-3d-lens-extension.zip](cvat-3d-lens-extension.zip). Giải nén vào thư mục cố định rồi Load unpacked thư mục đó; giữ thư mục sau khi cài. Đây là bản cài thử, chưa phát hành trên Chrome Web Store/Edge Add-ons và chưa tự cài vào trình duyệt của bạn.
 
 Extension không cần thay Docker/WSL hay quyền quản trị CVAT. Quyền áp dụng cho tên miền HTTP/HTTPS, gồm các cổng. Tự chạy lại khi tải trang; **Tắt trên website này** gỡ ở tab hiện tại và ngừng tự chạy. Các tab khác áp dụng sau khi tải lại. Nếu server đã có tool local, extension thay công cụ hiển thị trong tab để chỉ có một nút 3D Tools. Tắt extension rồi tải lại sẽ trở về bản local.
 
@@ -44,7 +56,7 @@ Phép đổi áp dụng cho tâm và toàn bộ tám góc, sau khi tính quay Eu
 
 Trong **Nâng cao**, có thể chọn nguồn ±X/±Y/±Z cho ba trục đích, đơn vị (0.001 cho mm → m) và độ dời gốc theo đơn vị calibration. Ba trục đích phải dùng ba trục nguồn khác nhau. Sửa phép đổi thủ công xóa tên cặp hệ đã lưu nếu không còn mô tả phép đổi đó.
 
-Lưu riêng theo **website + task** trong trình duyệt. Nạp/xuất JSON giữ calibration, tên hai hệ, đơn vị và độ dời. **Trở về tự động theo task** khôi phục mặc định bản local; với extension chưa có calibration mặc định, cần chọn lại bộ đã nạp. Tool không sửa tọa độ, góc quay, kích thước hay nhãn trong CVAT.
+Lưu riêng theo **website + task** trong trình duyệt. Nạp/xuất JSON giữ calibration, tên hai hệ, đơn vị và độ dời. **Trở về tự động theo task** khôi phục mặc định bản local; với extension chưa có calibration mặc định, cần chọn lại bộ đã nạp. Các lựa chọn chiếu không sửa tọa độ, góc quay, kích thước hay nhãn trong CVAT.
 
 ## Calibration JSON
 
@@ -72,7 +84,7 @@ Tool đọc file tại máy, không gửi ảnh, point cloud, nhãn hay calibrat
 
 ## Build và cài bản local
 
-Sau khi sửa JavaScript gốc, chạy **build-extension.ps1** để đồng bộ ba file dùng chung vào extension và tạo lại ZIP. Bấm Reload trong trang quản lý extensions; Save nhãn trước khi tải lại CVAT.
+Sau khi sửa JavaScript gốc, chạy **build-extension.ps1** để đồng bộ sáu file dùng chung vào extension và tạo lại ZIP. Bấm Reload trong trang quản lý extensions; Save nhãn trước khi tải lại CVAT.
 
 Bản local vẫn dùng **install.ps1**, với tham số Distribution, CvatDirectory, DataDirectory. Mặc định WSL Ubuntu và CVAT /home/huy/cvat-2.84.0-sam3; đường dẫn calibration mặc định trong script.
 
@@ -85,6 +97,7 @@ Manifest gắn task 86, 87, 89 trên máy này với calibration đã đối chi
 Chạy trong thư mục cvat-contrast:
 
 - node --test tests/projection-config.test.cjs tests/extension.test.cjs
+- node --test tests/ground-math.test.cjs tests/yaw-sync.test.cjs
 - python -m unittest discover -s tests -p test_projection.py -v
 - node tests/run-viewer-tests.cjs
 - node tests/run-extension-smoke.cjs

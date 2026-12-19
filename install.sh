@@ -54,6 +54,9 @@ mkdir -p .point-contrast
 cp -- "$source_dir/contrast.js" .point-contrast/contrast.js
 cp -- "$source_dir/projection-config.js" .point-contrast/projection-config.js
 cp -- "$source_dir/camera-indicator.js" .point-contrast/camera-indicator.js
+for asset in ground-math.js yaw-sync.js auto-floor.js; do
+    cp -- "$source_dir/$asset" ".point-contrast/$asset"
+done
 python3 "$source_dir/build_projection.py" "$data_dir" .point-contrast/projection.json "${calibration_args[@]}"
 docker run --rm --network none --entrypoint cat "$image" /usr/share/nginx/html/index.html > .point-contrast/index.original.html
 python3 - <<'PY'
@@ -62,9 +65,12 @@ folder = Path('.point-contrast')
 html = (folder / 'index.original.html').read_text()
 if html.count('</body>') != 1:
     raise SystemExit('Unexpected CVAT HTML: no changes deployed.')
-script = ('<script defer src="/point-contrast/projection-config.js?v=2.2.0"></script>'
-          '<script defer src="/point-contrast/contrast.js?v=2.2.0"></script>'
-          '<script defer src="/point-contrast/camera-indicator.js?v=2.2.0"></script>')
+script = ('<script defer src="/point-contrast/projection-config.js?v=2.3.0"></script>'
+          '<script defer src="/point-contrast/ground-math.js?v=2.3.0"></script>'
+          '<script defer src="/point-contrast/yaw-sync.js?v=2.3.0"></script>'
+          '<script defer src="/point-contrast/auto-floor.js?v=2.3.0"></script>'
+          '<script defer src="/point-contrast/contrast.js?v=2.3.0"></script>'
+          '<script defer src="/point-contrast/camera-indicator.js?v=2.3.0"></script>')
 (folder / 'index.html').write_text(html.replace('</body>', script + '</body>'))
 PY
 cat > "$override" <<'YAML'
@@ -87,6 +93,18 @@ services:
       - type: bind
         source: ./.point-contrast/camera-indicator.js
         target: /usr/share/nginx/html/point-contrast/camera-indicator.js
+        read_only: true
+      - type: bind
+        source: ./.point-contrast/ground-math.js
+        target: /usr/share/nginx/html/point-contrast/ground-math.js
+        read_only: true
+      - type: bind
+        source: ./.point-contrast/yaw-sync.js
+        target: /usr/share/nginx/html/point-contrast/yaw-sync.js
+        read_only: true
+      - type: bind
+        source: ./.point-contrast/auto-floor.js
+        target: /usr/share/nginx/html/point-contrast/auto-floor.js
         read_only: true
       - type: bind
         source: ./.point-contrast/projection.json

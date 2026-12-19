@@ -66,3 +66,14 @@ Version 2.2.0 verification (current workspace change)
 - Built-in calibration names now describe axis directions; task mappings retained.
 - No production browser installation, CVAT container recreation or annotation writes performed.
 - Screenshot dataset calibration was not provided; no live alignment claim for that image.
+
+Version 2.3.0 — comparison with supplied cvat-3d-contrast-extension.zip
+Integrated and adapted ground-math, auto-floor and yaw-sync; kept configurable calibration and 48 coordinate systems.
+Ground: six signed up axes, m/cm/mm, full rotated-corner support, point-cloud matrixWorld, no guessed up axis, constraint off on activation/job navigation.
+Track Z sync: reject locked/hidden/outside track, validate job/frame/selection after read, durable recovery record before PATCH.
+Viewer fixtures: 78 checks PASS; Auto floor browser fixture: 46 checks PASS.
+Ground math: 55 checks PASS; axis conversion: all 2,304 pairs PASS.
+Node suite: 19 tests PASS including popup permissions and track write guards; Python: 4 tests PASS.
+Chromium MV3 smoke: PASS; shared packaged sources match root sources.
+Local installer: bash syntax checked; not executed against live CVAT.
+Built cvat-3d-lens-extension.zip. No live annotation edits, browser installation, commit or push performed.

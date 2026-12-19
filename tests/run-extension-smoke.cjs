@@ -7,7 +7,7 @@ const http=require('node:http');
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.CVAT_TEST_PLAYWRIGHT_MODULE || 'playwright');
 const folder=fs.mkdtempSync(path.join(os.tmpdir(),'cvat-extension-smoke-'));
-const files=['bootstrap.js','projection-config.js','contrast.js','camera-indicator.js'];
+const files=['bootstrap.js','projection-config.js','ground-math.js','yaw-sync.js','auto-floor.js','contrast.js','camera-indicator.js'];
 const source=path.resolve(__dirname,'../extension');
 const manifest=JSON.parse(fs.readFileSync(path.join(source,'manifest.json'),'utf8'));
 manifest.host_permissions=['http://127.0.0.1/*'];
@@ -43,7 +43,7 @@ const server=http.createServer((request,response)=>{response.writeHead(200,{'Con
         await worker.evaluate(async files=>chrome.scripting.registerContentScripts([{id:'smoke',matches:['http://127.0.0.1/*'],js:files,world:'MAIN',runAt:'document_idle',persistAcrossSessions:true}]),files);
         const url=`http://127.0.0.1:${server.address().port}/tasks/7/jobs/9`;
         await page.goto(url);
-        await page.waitForFunction(()=>window.CVATCameraIndicator?.version==='2.2.0');
+        await page.waitForFunction(()=>window.CVATCameraIndicator?.version==='2.3.0');
         assert.equal(await page.locator('#cvat-point-contrast').count(),1);
         await page.evaluate(()=>{
             CVATCameraIndicator.importCalibration({coordinateSystem:'left-down-out',cameras:{front:{K:[[100,0,100],[0,100,50],[0,0,1]],T:[[1,0,0,0],[0,1,0,0],[0,0,1,0]],size:[200,100]}}});
@@ -61,6 +61,8 @@ const server=http.createServer((request,response)=>{response.writeHead(200,{'Con
         },{files,tabURL:url});
         assert.equal(await page.locator('#cvat-point-contrast').count(),1);
         assert.equal(await page.locator('#cvat-camera-indicator-overlay').count(),1);
+        assert.equal(await page.evaluate(()=>CVATAutoFloor.getState().enabled),false);
+        assert.equal(await page.evaluate(()=>CVATYawSync.version),'2.3.0');
         // Extension pages and popup scripts also parse and run in Chromium.
         const popup=await context.newPage();await popup.goto(`chrome-extension://${extensionID}/popup.html`);
         await popup.waitForFunction(()=>!document.getElementById('status').textContent.includes('Đang'));

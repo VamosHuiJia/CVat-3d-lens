@@ -1,9 +1,9 @@
-/* CVAT 2.83.0 point contrast. Display settings only; no data or annotation writes. */
+/* CVAT viewer controls. Display settings plus explicit ground/track edit actions. */
 (() => {
     'use strict';
     if (window.CVATPointContrast) return;
 
-    const VERSION = '2.2.0';
+    const VERSION = '2.3.0';
     const STORAGE_KEY = 'cvat-point-contrast-v1';
     const DEFAULTS = Object.freeze({
         enabled: true, mode: 'bright', size: 2, gain: 4,
@@ -83,6 +83,7 @@
         <nav role="tablist" aria-label="Chọn chức năng">
           <button id="tab-contrast" role="tab" aria-selected="true" aria-controls="contrast-page">3D contrast</button>
           <button id="tab-camera" role="tab" aria-selected="false" aria-controls="camera-page" tabindex="-1">Box → ảnh 2D</button>
+          <button id="tab-edit" role="tab" aria-selected="false" aria-controls="edit-page" tabindex="-1">Mặt đất / góc Z</button>
         </nav>
         <div id="contrast-page" role="tabpanel" aria-labelledby="tab-contrast">
         <label class="enable"><input id="enabled" type="checkbox">Enhance 3D points</label>
@@ -152,6 +153,27 @@
           <p class="note">Chọn box trong 3D hoặc danh sách Objects để đối chiếu trên camera. Chỉ hiện trong vùng camera nhìn thấy; không xét vật che khuất.</p>
           <p class="note">Có dấu = có nhãn trong frame, chưa xác nhận đúng hoặc đã Save.</p>
           <footer><span id="camera-status" role="status">Đang tải công cụ camera…</span></footer>
+        </div>
+        <div id="edit-page" role="tabpanel" aria-labelledby="tab-edit" hidden>
+          <strong>Mặt đất ước lượng</strong>
+          <p class="note">Xem trước chỉ vẽ lưới. Đặt box hoặc bật tự bám đất sẽ sửa nhãn qua CVAT; dùng Undo và Save như bình thường. Kiểm tra mặt phẳng trước khi áp dụng.</p>
+          <label for="floor-up">Trục hướng lên của dữ liệu box</label>
+          <select id="floor-up"><option value="auto">Theo hệ trục box đã chọn</option><option value="+z">+Z hướng lên</option><option value="-z">−Z hướng lên</option><option value="+x">+X hướng lên</option><option value="-x">−X hướng lên</option><option value="+y">+Y hướng lên</option><option value="-y">−Y hướng lên</option></select>
+          <label for="floor-unit">Đơn vị tọa độ box / point cloud</label>
+          <select id="floor-unit"><option value="1">Mét</option><option value="0.01">Centimét</option><option value="0.001">Milimét</option></select>
+          <div class="triple">
+            <label>Bán kính (m)<input id="floor-radius" type="number" min="2" max="20" step="0.5" value="6"></label>
+            <label>Dịch tối đa (m)<input id="floor-limit" type="number" min="0.05" max="10" step="0.05" value="2"></label>
+          </div>
+          <label><input id="floor-guide" type="checkbox" checked>Hiện lưới mặt đất ước lượng</label>
+          <label><input id="floor-enabled" type="checkbox">Tự bám đất khi hoàn tất vẽ/sửa box</label>
+          <div class="config-actions"><button id="floor-preview">Xem trước mặt đất</button><button id="floor-snap">Đặt box đang chọn sát đất</button></div>
+          <p id="floor-status" class="note" role="status"></p>
+          <hr>
+          <strong>Đồng bộ góc quay Z của track</strong>
+          <p class="note">Lấy góc Z ở frame đang chọn cho mọi keyframe hiển thị của cùng track. Đây là góc Euler Z của CVAT, chỉ là hướng quay trên mặt đất khi Z là trục đứng. Thao tác sẽ Save trước, ghi server rồi tải lại trang; có xác nhận và khôi phục lần gần nhất.</p>
+          <div class="config-actions"><button id="yaw-sync">Đồng bộ góc Z</button><button id="yaw-undo">Khôi phục góc Z</button></div>
+          <p id="yaw-status" class="note" role="status"></p>
         </div>
       </section>
       <button id="launcher" aria-expanded="false" aria-controls="panel" title="3D contrast và chiếu box lên ảnh camera">▦ 3D Tools</button>`;
@@ -267,6 +289,7 @@
         syncCameraControls();
     }
     function syncCameraControls() {
+        syncEditControls();
         const camera = window.CVATCameraIndicator?.getState();
         for (const id of ['camera-enabled', 'camera-mode', 'camera-scope', 'camera-labels']) $(id).disabled = !camera;
         if (!camera) return;
@@ -307,19 +330,45 @@
             `${camera.count} dấu chiếu · ${camera.message}`);
     }
     function chooseTool(tool) {
-        for (const name of ['contrast', 'camera']) {
+        for (const name of ['contrast', 'camera', 'edit']) {
             $(`${name}-page`).hidden = name !== tool;
             $(`tab-${name}`).setAttribute('aria-selected', String(name === tool));
             $(`tab-${name}`).tabIndex = name === tool ? 0 : -1;
         }
         syncCameraControls();
     }
-    for (const tool of ['contrast', 'camera']) {
+    function syncEditControls() {
+        const floor=window.CVATAutoFloor?.getState(),yaw=window.CVATYawSync?.getState();
+        for(const id of ['floor-up','floor-unit','floor-radius','floor-limit','floor-guide','floor-enabled','floor-preview','floor-snap'])$(id).disabled=!floor || !!yaw?.busy;
+        if(floor) {
+            $('floor-enabled').checked=floor.enabled;$('floor-guide').checked=floor.showGuide;
+            $('floor-up').value=floor.upAxis;$('floor-unit').value=String(floor.metersPerUnit);
+            if(root.activeElement!==$('floor-radius'))$('floor-radius').value=floor.radius;
+            if(root.activeElement!==$('floor-limit'))$('floor-limit').value=floor.maxCorrection;
+        }
+        $('floor-status').textContent=floor?`${floor.message}${floor.resolvedUpAxis?` · Hướng lên: ${floor.resolvedUpAxis}`:''}`:'Cập nhật bản cài để dùng công cụ mặt đất.';
+        $('yaw-sync').disabled=!yaw || yaw.busy;
+        $('yaw-undo').disabled=!yaw || yaw.busy || !yaw.canUndo;
+        $('yaw-status').textContent=yaw?`${yaw.selection} ${yaw.message}`:'Cập nhật bản cài để dùng đồng bộ góc Z.';
+    }
+    for(const [id,key,kind] of [['floor-up','upAxis','text'],['floor-unit','metersPerUnit','number'],['floor-radius','radius','number'],['floor-limit','maxCorrection','number'],['floor-guide','showGuide','check'],['floor-enabled','enabled','check']]) {
+        $(id).addEventListener('change',()=>{
+            try{window.CVATAutoFloor?.configure({[key]:kind==='check'?$(id).checked:kind==='number'?Number($(id).value):$(id).value});syncEditControls();}
+            catch(error){$('floor-status').textContent=error.message;}
+        });
+    }
+    $('floor-preview').addEventListener('click',()=>{window.CVATAutoFloor?.previewSelected();syncEditControls();});
+    $('floor-snap').addEventListener('click',()=>{window.CVATAutoFloor?.snapSelected();syncEditControls();});
+    for(const [id,action] of [['yaw-sync','syncSelected'],['yaw-undo','undoLast']])$(id).addEventListener('click',async()=>{
+        const promise=window.CVATYawSync?.[action]();syncEditControls();await promise;syncEditControls();
+    });
+    for (const tool of ['contrast', 'camera', 'edit']) {
         $(`tab-${tool}`).addEventListener('click', () => chooseTool(tool));
         $(`tab-${tool}`).addEventListener('keydown', (event) => {
             if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
                 event.preventDefault();
-                const next = event.key === 'Home' ? 'contrast' : event.key === 'End' ? 'camera' : tool === 'contrast' ? 'camera' : 'contrast';
+                const tabs=['contrast','camera','edit'],index=tabs.indexOf(tool);
+                const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[2] : tabs[(index+(event.key==='ArrowRight'?1:2))%3];
                 chooseTool(next); $(`tab-${next}`).focus();
             }
         });

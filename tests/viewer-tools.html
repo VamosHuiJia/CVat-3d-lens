@@ -33,13 +33,22 @@ const selected=()=>groups().find(g=>g.dataset.kind==='selected');
 const fixtureBase=location.href;
 const load=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL(src,fixtureBase);s.onload=resolve;s.onerror=()=>reject(new Error(`Could not load ${s.src}`));document.body.append(s)});
 (async()=>{try{
-await load('../projection-config.js');await load('../contrast.js');await load('../camera-indicator.js');await delay(200);
+await load('../projection-config.js');await load('../ground-math.js');await load('../yaw-sync.js');await load('../auto-floor.js');await load('../contrast.js');await load('../camera-indicator.js');await delay(200);
 let api=window.CVATCameraIndicator;const contrast=window.CVATPointContrast;
 const root=document.getElementById('cvat-point-contrast').shadowRoot;
-assert(api.version==='2.2.0'&&contrast.version==='2.2.0','compatible v2 components loaded');
+assert(api.version==='2.3.0'&&contrast.version==='2.3.0','compatible v2 components loaded');
 assert(root.getElementById('launcher').textContent.includes('3D Tools')&&!document.getElementById('cvat-camera-indicator-toggle'),'one launcher for both tools');
 assert(material.size===2&&material.sizeAttenuation===false,'point contrast still applies');
 root.getElementById('launcher').click();assert(!root.getElementById('panel').hidden,'launcher opens panel');
+root.getElementById('tab-edit').click();
+assert(!root.getElementById('edit-page').hidden&&!window.CVATAutoFloor.getState().enabled,'editing tab opens with automatic annotation edits disabled');
+root.getElementById('floor-up').value='-x';root.getElementById('floor-up').dispatchEvent(new Event('change'));
+assert(window.CVATAutoFloor.getState().resolvedUpAxis==='-x','floor UI accepts a downward X data axis');
+root.getElementById('floor-unit').value='0.001';root.getElementById('floor-unit').dispatchEvent(new Event('change'));
+assert(window.CVATAutoFloor.getState().metersPerUnit===0.001,'floor UI supports millimetre point clouds');
+window.CVATAutoFloor.configure({upAxis:'auto',metersPerUnit:1});
+root.getElementById('tab-edit').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+assert(!root.getElementById('contrast-page').hidden,'three-tab keyboard navigation returns Home to contrast');
 root.getElementById('tab-camera').click();assert(root.getElementById('contrast-page').hidden&&!root.getElementById('camera-page').hidden,'camera tool selected');
 assert(groups().length===2&&selected().dataset.clientId==='7','visible instances projected and sidebar selection highlighted');
 assert(groups().every(g=>g.querySelector('path')),'wireframe geometry shown');
@@ -184,7 +193,7 @@ document.querySelector('.cvat-player-filename-wrapper').textContent='s01f01.pcd'
 document.querySelector('.cvat-context-image-wrapper').hidden=true;api.refresh();assert(!groups().length,'hidden camera pane produces no overlay');
 document.querySelector('.cvat-context-image-wrapper').hidden=false;objects=[];emit('setup',{});assert(!groups().length,'empty frame clears overlay');
 contrast.setSettings({enabled:false});assert(material.size===1&&material.vertexColors&&material.sizeAttenuation&&canvas.scene.background===background,'disabling contrast restores original material and background');
-api.destroy();contrast.destroy();assert(!window.CVATCameraIndicator&&!window.CVATPointContrast&&!document.getElementById('cvat-camera-indicator-overlay'),'destroy cleans up components');
+api.destroy();contrast.destroy();window.CVATAutoFloor.destroy();window.CVATYawSync.destroy();assert(!window.CVATCameraIndicator&&!window.CVATPointContrast&&!document.getElementById('cvat-camera-indicator-overlay'),'destroy cleans up components');
 
 window.CVATViewerToolsExtension=true;
 let serverFetches=0;window.fetch=async()=>{serverFetches++;throw Error('No server assets');};

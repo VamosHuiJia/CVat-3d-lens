@@ -2,7 +2,7 @@
 (() => {
     'use strict';
     if (window.CVATCameraIndicator) return;
-    const VERSION = '2.2.0';
+    const VERSION = '2.3.0';
     const KEY = 'cvat-camera-overlay-v2';
     const CONFIG_KEY = 'cvat-projection-projects-v1';
     const configAPI = window.CVATProjectionConfig;

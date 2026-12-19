@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "CVAT 3D Tools",
-  "version": "2.2.0",
+  "name": "CVAT 3D Lens",
+  "version": "2.3.0",
   "minimum_chrome_version": "111",
-  "description": "Chỉnh hiển thị point cloud và chiếu cuboid lên ảnh với calibration và hệ trục tùy chọn.",
+  "description": "Point cloud contrast, cuboid projection, 48 coordinate systems, ground preview/snap and track Z rotation sync for CVAT.",
   "permissions": ["activeTab", "scripting"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "action": {
-    "default_title": "CVAT 3D Tools",
+    "default_title": "CVAT 3D Lens",
     "default_popup": "popup.html"
   }
 }

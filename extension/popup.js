@@ -1,5 +1,5 @@
 'use strict';
-const files=['bootstrap.js','projection-config.js','contrast.js','camera-indicator.js'];
+const files=['bootstrap.js','projection-config.js','ground-math.js','yaw-sync.js','auto-floor.js','contrast.js','camera-indicator.js'];
 const $=id=>document.getElementById(id);
 let site;
 function busy(value) {$('enable').disabled=value || !site;$('disable').disabled=value || !site;}
@@ -36,11 +36,14 @@ $('disable').addEventListener('click',async()=>{
     busy(true);
     try {
         const registered=await chrome.scripting.getRegisteredContentScripts({ids:[site.id]});
-        if(registered.length)await chrome.scripting.unregisterContentScripts({ids:[site.id]});
         await chrome.scripting.executeScript({target:{tabId:site.tabId},world:'MAIN',func:()=>{
+            if(window.CVATYawSync?.getState().busy)throw Error('Đợi đồng bộ góc Z hoàn tất trước khi tắt tool.');
+            window.CVATAutoFloor?.destroy();window.CVATYawSync?.destroy();
             window.CVATCameraIndicator?.destroy();window.CVATPointContrast?.destroy();
+            delete window.CVATGroundMath;
             delete window.CVATViewerToolsExtension;
         }});
+        if(registered.length)await chrome.scripting.unregisterContentScripts({ids:[site.id]});
         await chrome.permissions.remove({origins:[site.pattern]});
         $('status').textContent='Đã tắt và gỡ tool ở tab này. Các tab khác áp dụng sau khi tải lại.';
     } catch(error) {$('status').textContent=error.message;}

@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Synthetic Auto floor edit integration</title>
+<div class="cvat-canvas3d-perspective"><canvas id="perspective" data-frame-number="7"></canvas></div>
+<canvas id="side"></canvas><canvas id="front"></canvas><canvas id="top"></canvas>
+<div id="cvat-objects-sidebar-state-item-12" class="cvat-objects-sidebar-state-active-item"></div>
+<pre id="result">RUNNING</pre>
+<script>
+const checks = [];
+const assert = (condition, name) => { if (!condition) throw new Error(name); checks.push(name); };
+const load = src => new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = src; script.onload = resolve; script.onerror = reject; document.body.append(script); });
+// A small THREE-compatible graph exercises geometry cloning, transforms and cleanup.
+class Attribute {
+    constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; this.version = 0; }
+    getX(i) { return this.array[3 * i]; } getY(i) { return this.array[3 * i + 1]; } getZ(i) { return this.array[3 * i + 2]; }
+}
+class Geometry {
+    constructor() { this.attributes = {}; this.disposed = false; }
+    setAttribute(name, attribute) { this.attributes[name] = attribute; }
+    dispose() { this.disposed = true; }
+}
+const transform = () => ({ copy() {} });
+class Material {
+    constructor() { this.color = { set() {} }; }
+    clone() { return new Material(); }
+    dispose() { this.disposed = true; }
+}
+class Line {
+    constructor() { this.isLineSegments = true; this.geometry = new Geometry(); this.material = new Material(); this.position = transform(); this.rotation = transform(); this.scale = transform(); this.userData = {}; }
+    clone() { return new Line(); }
+}
+class Scene {
+    constructor() { this.isScene = true; this.children = []; }
+    add(object) { object.parent = this; this.children.push(object); }
+    remove(object) { this.children = this.children.filter((child) => child !== object); object.parent = null; }
+    traverse(fn) { this.children.forEach(fn); }
+}
+const coordinates = [];
+for (let x = -6; x <= 6; x += .15) for (let y = -6; y <= 6; y += .15) coordinates.push(x, y, -1.75 + .04 * x);
+const geometry = new Geometry(); geometry.setAttribute('position', new Attribute(new Float32Array(coordinates), 3));
+const cloud = { isPoints: true, geometry, userData: {}, position: transform(), rotation: transform(), scale: transform() };
+const scenes = [...document.querySelectorAll('canvas')].map((view) => { view.scene = new Scene(); return view.scene; });
+scenes[0].add(cloud); scenes[0].add(new Line());
+const view = document.getElementById('perspective');
+let object = { clientID: 12, frame: 7, shapeType: 'cuboid', objectType: 'track', points: [0, 0, -.2, 0, 0, 0, 4, 2, 2, 0, 0, 0, 0, 0, 0, 0] };
+view.getDrawnObjects = () => [{ state: object }];
+let edits = 0, draws = 0, lastEdit = null, lastDraw = null;
+// Simulate CVAT's existing target listeners, installed before the extension.
+view.addEventListener('canvas.edited', event => { edits++; lastEdit = event.detail.points; object.points = lastEdit; });
+view.addEventListener('canvas.drawn', event => { draws++; lastDraw = event.detail.state.points; });
+view.updatePosition = (state, points) => view.dispatchEvent(new CustomEvent('canvas.edited', { detail: { state, points } }));
+const emitEdit = (points = [...object.points]) => view.dispatchEvent(new CustomEvent('canvas.edited', { detail: { state: object, points } }));
+const guides = () => scenes.flatMap((scene) => scene.children.filter((child) => child.userData.cvatAutoFloor));
+window.fetch = () => { throw new Error('Auto floor must use CVAT edits, not network writes'); };
+(async () => { try {
+    await load('../ground-math.js'); await load('../auto-floor.js');
+    const api = window.CVATAutoFloor;
+    assert(!api.getState().enabled && edits === 0, 'activation does not edit annotations');
+    api.previewSelected();
+    assert(!api.getState().hasFloor && edits===0,'unknown up direction does not guess Z or edit annotations');
+    api.configure({upAxis:'+z'});
+    api.previewSelected();
+    assert(api.getState().hasFloor && edits === 0, 'preview estimates without changing annotations');
+    assert(guides().length === 4, 'virtual ground appears in perspective, side, front and top');
+    assert(geometry.attributes.position.count === coordinates.length / 3 && !geometry.disposed, 'source cloud geometry is retained');
+    const vertices = guides()[0].geometry.attributes.position.array;
+    assert(vertices.length > 0 && guides().every((guide) => guide.raycast() === undefined), 'floor grid has connected segments and cannot intercept picking');
+    api.snapSelected();
+    assert(edits === 1 && Math.abs(lastEdit[2] + .67) < .02, 'manual snap goes through CVAT updatePosition and contacts the sloped floor');
+    assert(lastEdit.every((value, index) => index === 2 || value === [0, 0, -.2, 0, 0, 0, 4, 2, 2, 0, 0, 0, 0, 0, 0, 0][index]), 'only height changes');
+    api.configure({ enabled: true });
+    const floating = [...object.points]; floating[2] = -.1;
+    emitEdit(floating);
+    assert(Math.abs(lastEdit[2] + .67) < .02 && edits === 2, 'capture constrains an existing CVAT edit without creating another action');
+    const drawn = { shapeType: 'cuboid', points: [...floating] };
+    view.dispatchEvent(new CustomEvent('canvas.drawn', { detail: { state: drawn } }));
+    assert(draws === 1 && Math.abs(lastDraw[2] + .67) < .02, 'new cuboid is grounded before CVAT creates it');
+    object.lock = true; emitEdit(floating);
+    assert(lastEdit[2] === floating[2], 'locked cuboids are not constrained'); delete object.lock;
+    api.configure({ maxCorrection: .05 }); emitEdit(floating);
+    assert(lastEdit[2] === floating[2] && /exceeds/.test(api.getState().message), 'correction limit leaves original edit intact');
+    api.configure({ maxCorrection: 2, enabled: false }); emitEdit(floating);
+    assert(lastEdit[2] === floating[2], 'disabled constraint preserves manual height');
+    delete view.updatePosition;
+    const beforeFallback = edits; api.snapSelected();
+    assert(edits === beforeFallback + 1 && Math.abs(lastEdit[2] + .67) < .02, 'standard canvas.edited fallback uses the same CVAT listener');
+    window.CVATYawSync = { getState: () => ({ busy: true }) };
+    api.configure({ enabled: true }); emitEdit(floating);
+    assert(lastEdit[2] === floating[2], 'annotation actions pause during yaw sync');
+    delete window.CVATYawSync;
+    const position = geometry.attributes.position;
+    geometry.setAttribute('position', new Attribute(new Float32Array([0, 0, -1]), 3));
+    emitEdit(floating);
+    assert(lastEdit[2] === floating[2] && /Too few/.test(api.getState().message) && guides().length === 0, 'missing ground leaves original edit intact and removes stale guide');
+    geometry.setAttribute('position', position);
+    const beforeFrame = edits;
+    view.setAttribute('data-frame-number', '8'); view.dispatchEvent(new Event('canvas.setup'));
+    assert(!api.getState().hasFloor && guides().length === 0 && edits === beforeFrame, 'frame change clears old floor without annotation writes');
+    const savedObject = object; object = null; view.getDrawnObjects = () => [];
+    api.refresh(); api.snapSelected();
+    assert(edits === beforeFrame && /Select/.test(api.getState().message), 'no selection does not edit another object');
+    object = savedObject; view.getDrawnObjects = () => [{ state: object }];
+    api.previewSelected(); const oldGuides = [...guides()];
+    api.configure({ showGuide: false }); assert(guides().length === 0 && oldGuides.every((guide) => guide.geometry.disposed && guide.material.disposed), 'hiding guide disposes only owned geometry/materials');
+    const canonical=coordinates.slice();
+    for(const axis of ['+x','-x','+y','-y','+z','-z'])for(const unit of [1,.001]) {
+        const basis=CVATGroundMath.frame(axis,unit),data=[];
+        for(let i=0;i<canonical.length;i+=3)data.push(...basis.fromFloor(canonical.slice(i,i+3)));
+        geometry.setAttribute('position',new Attribute(new Float32Array(data),3));
+        object.points=[...basis.fromFloor([0,0,-.2]),0,0,0,...basis.fromFloor([4,2,2]).map(Math.abs)];
+        api.configure({upAxis:axis,metersPerUnit:unit,enabled:false,showGuide:true});api.previewSelected();
+        assert(api.getState().hasFloor,`floor fit supports ${axis} and unit ${unit}`);
+        api.snapSelected();
+        const center=basis.toFloor(object.points);
+        assert(Math.abs(center[2]+.67)<.02,`snap contacts slope with ${axis} and unit ${unit}`);
+    }
+    geometry.setAttribute('position',new Attribute(new Float32Array(canonical),3));
+    cloud.matrixWorld={elements:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,3,1]};
+    object.points=[0,0,2.8,0,0,0,4,2,2];api.configure({upAxis:'+z',metersPerUnit:1});api.previewSelected();api.snapSelected();
+    assert(Math.abs(object.points[2]-2.33)<.02,'floor fitting applies point-cloud world transform');
+    delete cloud.matrixWorld;
+    api.configure({enabled:true});
+    if(location.protocol!=='file:'){
+        history.replaceState(null,'','/tasks/99/jobs/100');api.refresh();
+        assert(!api.getState().enabled&&!api.getState().hasFloor,'changing job disables constraint and clears old floor');
+    }
+    api.destroy(); emitEdit(floating);
+    assert(!window.CVATAutoFloor && guides().length === 0 && !geometry.disposed && lastEdit[2] === floating[2], 'destroy removes listeners/guides and preserves point cloud');
+    document.getElementById('result').textContent = 'PASS: ' + checks.length + ' checks\n' + checks.join('\n');
+} catch (error) { document.getElementById('result').textContent = 'FAIL: ' + error.stack; } })();
+</script>
