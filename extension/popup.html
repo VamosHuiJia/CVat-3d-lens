@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>CVAT 3D Tools</title>
+<style>
+body{width:310px;margin:0;padding:18px;font:13px/1.5 system-ui;background:#101927;color:#e6edf7}
+h1{font-size:17px;margin:0 0 10px}p{overflow-wrap:anywhere;color:#b8c8db}
+button{width:100%;margin:5px 0;padding:10px;border:1px solid #40516b;border-radius:7px;background:#254969;color:#edf4ff;cursor:pointer;font:inherit}
+button:disabled{opacity:.5;cursor:default}#disable{background:#172439}#status{min-height:40px}
+</style>
+<h1>CVAT 3D Tools</h1>
+<p id="site">Đang đọc website…</p>
+<button id="enable" disabled>Bật trên website CVAT này</button>
+<button id="disable" disabled>Tắt trên website này</button>
+<p id="status" role="status"></p>
+<p>Sau khi bật, mở job 3D → <b>▦ 3D Tools</b>. Trong <b>Box → ảnh 2D</b>, nạp JSON calibration rồi chọn hệ trục box và calibration.</p>
+<p>Quyền truy cập áp dụng cho tên miền này, gồm các cổng. Cấu hình lưu riêng theo website và task trong trình duyệt. File JSON được đọc tại máy.</p>
+<script src="popup.js"></script>
+</html>

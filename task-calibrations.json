@@ -1,0 +1,19 @@
+{
+  "tasks": {
+    "86": {
+      "name": "x-trên · y-trái · z-ra màn hình",
+      "coordinateSystem": "up-left-out",
+      "calibration": "../../AI_Lab/K5-L2-DAY25-MaiQuangKhai-Batch-Audit/data/lo1/calib.json"
+    },
+    "87": {
+      "name": "x-trên · y-trái · z-ra màn hình",
+      "coordinateSystem": "up-left-out",
+      "calibration": "../../AI_Lab/K5-L2-DAY25-MaiQuangKhai-Batch-Audit/data/lo2/calib.json"
+    },
+    "89": {
+      "name": "x-trên · y-trái · z-ra màn hình",
+      "coordinateSystem": "up-left-out",
+      "calibration": "../../AI_Lab/K5-L2-DAY25-MaiQuangKhai-Batch-Audit/data/lo6/calib.json"
+    }
+  }
+}

@@ -1,0 +1,68 @@
+Verified 2026-11-26 (Asia/Saigon)
+CVAT UI: v2.74.1; WSL Ubuntu; /home/huy/cvat-day2
+31 browser regression checks: PASS
+175 projections compared against local scripts/vf_qa.py: PASS
+3 independent full XYZ rotation checks: PASS
+Live CVAT job /tasks/47/jobs/40: one 3D Tools launcher, both tabs visible, wireframes and IDs rendered, status 20 projections / 3 cameras.
+Original editing tab preserved; verification used a separate tab. No annotation writes performed.
+
+Verified 2026-12-12 (Asia/Saigon)
+CVAT UI: v2.84.0-sam3; WSL Ubuntu; /home/huy/cvat-2.84.0-sam3
+Reproduced failure before fix: nested camera canvas produces no projections.
+Camera indicator 2.0.1: supports transformed image plane and viewport clipping.
+40 headless Chromium browser regression checks: PASS (including all 31 prior checks).
+JavaScript syntax and bash installer syntax: PASS.
+Installed with install.ps1; only cvat_ui recreated; HTTP asset checks: PASS.
+Served camera-indicator.js SHA256 matches local source:
+465ec3ca5c9b6ec32f6ad2418d2687ee6d18687c9128bb2048018fc3b2b696d9
+Served index references camera-indicator.js?v=2.0.1; calibration: 5 sequences x 7 cameras.
+Backup: /home/huy/cvat-2.84.0-sam3/.point-contrast-backups/20261212-030822-876
+Existing browser editing tabs were not refreshed; live job UI verification was unavailable due to browser access timeout.
+No annotation writes performed.
+
+Follow-up verified 2026-12-12 (Asia/Saigon), camera indicator 2.0.2
+Reported job: /tasks/89/jobs/164; frame 0 = pointcloud/s01f43.pcd.
+Root cause: Day25 uses x-forward/y-left LiDAR coordinates, while the default calibration came from Day24's original VF axes.
+Confirmed Day25 meta_info.lidar_frame and differing cam_to_velo matrices in data/lo6/calib.json.
+Related image paths match s01f43 for all 7 cameras; images were not mismatched to another frame.
+Added task-calibrations.json: 86 -> lo1, 87 -> lo2, 89 -> lo6, checked against local CVAT task names and frame lists.
+45 headless Chromium regression checks: PASS, including task-specific calibration and no default fallback for missing task sequences.
+4 Python calibration builder checks: PASS; JavaScript and bash syntax: PASS.
+Installed via install.ps1; only cvat_ui recreated; served JS hash matches source:
+caaa0025205cb9966b3caf66e657b88596ab2c9192376b907762e7ef3d90ac4e
+Live job verified in a separate in-app browser tab after deployment:
+cam03 fullscreen: 12 projections; status identifies Day25 / x-forward / y-left.
+Selected box #3 highlights the black car ahead-left; car projections now align with the photographed vehicles.
+Normal grid: cam01 17 projections, cam03 12, cam05 14; selected #3 matches sidebar and camera markers.
+This verifies the projection correction, not annotation quality for every cuboid.
+Backup: /home/huy/cvat-2.84.0-sam3/.point-contrast-backups/20261212-031736-1295
+No annotation writes performed. Original user editing tabs were not refreshed.
+
+Universal project configuration verified 2026-12-12 (Asia/Saigon), version 2.1.0
+Added projection-config.js, calibration-template.json and per-task browser configuration.
+Supports signed axis permutations, positive unit scale, origin offsets, installed/imported calibration selection, explicit sequences and arbitrary camera/frame names.
+Imports pinhole/Brown profiles, raw VF single/grouped calibration, and exported profile/settings bundles; unsupported lens models and malformed matrices are rejected.
+65 browser regression checks: PASS, including local JSON file import, export/import round-trip, reload persistence, per-task isolation, invalid input retention and transformed overlays.
+9 Node math/format checks: PASS; includes all 48 signed axis permutations.
+4 Python installer calibration checks: PASS; JavaScript and bash syntax: PASS.
+Installed through install.ps1; only cvat_ui recreated; all four viewer assets/calibration respond successfully.
+Backup: /home/huy/cvat-2.84.0-sam3/.point-contrast-backups/20261212-033051-1549
+Live /tasks/89/jobs/164, s01f43: automatic Day25 profile = 17 cam01 + 12 cam03 + 14 cam05 projections.
+Switched via UI to VF default + FLU-to-VF axis preset: identical projected box IDs and maximum projected center difference = 0 pixels across all three cameras.
+Reset via UI to automatic Day25/identity after verification; original editing tabs were untouched and no annotation writes performed.
+Scope: display conversion for CVAT cuboids with known pinhole/Brown calibration; camera calibration cannot be inferred from an axis convention alone.
+
+Version 2.2.0 verification (current workspace change)
+- 48 named coordinate systems; 24 right-handed + 24 left-handed.
+- All 2,304 source/target pairs checked against independent physical basis vectors: PASS.
+- Node tests: 17/17 PASS (including optional host permission scope and popup enable/disable).
+- Python calibration builder: 4/4 PASS.
+- Chromium viewer regression: 74/74 checks PASS.
+- Real Chromium MV3 smoke: PASS (test-only localhost host permission and worker in temporary copy).
+  MAIN world access, rotated cuboid overlay, named configuration after reload, duplicate prevention,
+  popup load and unregister confirmed; temporary extension removed after test.
+- JavaScript syntax checks: PASS.
+- extension assets match shared source byte-for-byte; ZIP built.
+- Built-in calibration names now describe axis directions; task mappings retained.
+- No production browser installation, CVAT container recreation or annotation writes performed.
+- Screenshot dataset calibration was not provided; no live alignment claim for that image.

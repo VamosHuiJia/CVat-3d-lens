@@ -1,0 +1,200 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CVAT viewer tools regression checks</title>
+<style>
+body{margin:0;font:14px system-ui;background:#fafafa}
+.cvat-context-image-wrapper{position:absolute;left:300px;top:100px;width:400px}
+.cvat-context-image-title{height:40px}
+.cvat-context-image-wrapper>canvas{width:400px;height:240px;object-fit:contain;background:#283342}
+#result{position:absolute;left:10px;top:400px;white-space:pre-wrap;max-width:700px}
+</style>
+<div class="cvat-player-filename-wrapper">pointcloud/s01f00.pcd</div>
+<div class="cvat-canvas3d-perspective"><canvas id="perspective"></canvas></div>
+<div class="cvat-context-image-wrapper"><div class="cvat-context-image-title">cam01.jpg</div><canvas width="200" height="100"></canvas></div>
+<div id="cvat-objects-sidebar-state-item-7" class="cvat-objects-sidebar-state-active-item"></div>
+<pre id="result">RUNNING</pre>
+<script>
+const camera={T:[[1,0,0,0],[0,1,0,0],[0,0,1,0]],K:[[100,0,100],[0,100,50],[0,0,1]],D:[0,0,0,0,0],size:[200,100],r2max:null};
+window.fetch=async()=>({ok:true,json:async()=>({schema:1,coordinateSystem:'left-down-out',sequences:{'01':{cam01:camera},'02':{cam01:camera}},tasks:{'89':{name:'x-trên · y-trái · z-ra màn hình',coordinateSystem:'up-left-out',sequences:{'01':{cam01:{...camera,T:[[1,0,0,1],[0,1,0,0],[0,0,1,0]]}}}}}})});
+for(const key of ['cvat-camera-overlay-v2','cvat-point-contrast-v1','cvat-projection-projects-v1'])localStorage.removeItem(key);
+const make=(clientID,x,extra={})=>({data:{clientID,points:[x,0,2,0,0,0,0.4,0.4,0.4],...extra}});
+let objects=[make(7,0),make(8,0.5),make(9,0,{hidden:true}),make(10,0,{outside:true}),make(11,50)];
+const original=JSON.stringify(objects);
+const canvas=document.getElementById('perspective');canvas.getDrawnObjects=()=>objects;
+class Color{constructor(value){this.value=value;this.isColor=true}clone(){return new Color(this.value)}copy(other){this.value=other.value;return this}set(value){this.value=value;return this}multiplyScalar(value){this.value*=value;return this}}
+const material={isPointsMaterial:true,color:new Color(1),vertexColors:true,size:1,sizeAttenuation:true};
+const background=new Color('#222222');
+canvas.scene={isScene:true,background,traverse(fn){fn({isPoints:true,material})}};
+const emit=(name,detail)=>canvas.dispatchEvent(new CustomEvent('canvas.'+name,{detail}));
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const checks=[];const assert=(value,name)=>{if(!value)throw new Error(name);checks.push(name)};
+const groups=()=>[...document.querySelectorAll('#cvat-camera-indicator-overlay g')];
+const selected=()=>groups().find(g=>g.dataset.kind==='selected');
+const fixtureBase=location.href;
+const load=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL(src,fixtureBase);s.onload=resolve;s.onerror=()=>reject(new Error(`Could not load ${s.src}`));document.body.append(s)});
+(async()=>{try{
+await load('../projection-config.js');await load('../contrast.js');await load('../camera-indicator.js');await delay(200);
+let api=window.CVATCameraIndicator;const contrast=window.CVATPointContrast;
+const root=document.getElementById('cvat-point-contrast').shadowRoot;
+assert(api.version==='2.2.0'&&contrast.version==='2.2.0','compatible v2 components loaded');
+assert(root.getElementById('launcher').textContent.includes('3D Tools')&&!document.getElementById('cvat-camera-indicator-toggle'),'one launcher for both tools');
+assert(material.size===2&&material.sizeAttenuation===false,'point contrast still applies');
+root.getElementById('launcher').click();assert(!root.getElementById('panel').hidden,'launcher opens panel');
+root.getElementById('tab-camera').click();assert(root.getElementById('contrast-page').hidden&&!root.getElementById('camera-page').hidden,'camera tool selected');
+assert(groups().length===2&&selected().dataset.clientId==='7','visible instances projected and sidebar selection highlighted');
+assert(groups().every(g=>g.querySelector('path')),'wireframe geometry shown');
+const rect=selected().querySelector('circle').getBoundingClientRect();
+assert(Math.abs(rect.left+rect.width/2-500)<1&&Math.abs(rect.top+rect.height/2-260)<1,'projection respects camera letterboxing');
+if(location.protocol!=='file:'){
+const originalURL=location.href;
+history.replaceState(null,'','/tasks/89/jobs/164');api.refresh();
+assert(Number(selected().querySelector('circle').getAttribute('cx'))===300,'task 89 uses its own coordinate calibration');
+assert(api.getState().message.includes('x-trên'),'active task calibration uses direction names in status');
+document.querySelector('.cvat-player-filename-wrapper').textContent='s02f00.pcd';api.refresh();
+assert(!groups().length&&api.getState().message.includes('Thiếu calibration'),'missing task sequence never falls back to incompatible default');
+document.querySelector('.cvat-player-filename-wrapper').textContent='s01f00.pcd';
+history.replaceState(null,'','/tasks/90/jobs/165');api.refresh();
+assert(Number(selected().querySelector('circle').getAttribute('cx'))===200,'legacy task still uses original coordinate calibration');
+history.replaceState(null,'',originalURL);api.refresh();
+assert(groups().length===2,'returning from task profile restores original overlay');
+}
+// Project configuration: signed axis changes, local import, persistence and arbitrary names.
+const configOriginalURL=location.href;
+assert(root.getElementById('camera-source-system').options.length===49&&root.getElementById('camera-target-system').options.length===49,'both coordinate dropdowns offer all 48 systems');
+root.getElementById('camera-source-system').value='down-right-out';root.getElementById('camera-source-system').dispatchEvent(new Event('change'));
+root.getElementById('camera-target-system').value='left-down-out';root.getElementById('camera-target-system').dispatchEvent(new Event('change'));
+assert(api.getConfiguration().axes[0]==='+x'&&root.getElementById('camera-source-preview').querySelectorAll('line').length===3,'preview shows chosen system without changing projection');
+root.getElementById('camera-apply-systems').click();
+assert(JSON.stringify(api.getConfiguration().axes)==='["-y","+x","+z"]'&&api.getConfiguration().sourceSystem==='down-right-out','x-down/y-right selection applies correct mapping');
+const framed=api.exportCalibration();
+assert(framed.configuration.sourceSystem==='down-right-out'&&framed.configuration.targetSystem==='left-down-out','export retains named source and target systems');
+api.importCalibration(framed);
+assert(api.getConfiguration().sourceSystem==='down-right-out','import restores selected direction names');
+api.destroy();await load('../camera-indicator.js');await delay(200);api=window.CVATCameraIndicator;
+assert(api.getConfiguration().sourceSystem==='down-right-out','direction names persist across component reload');
+api.configure({axes:['+x','+y','+z']});
+assert(!api.exportCalibration().configuration.sourceSystem,'advanced manual mapping clears obsolete named source');
+api.removeCalibration();api.resetConfiguration();
+if(location.protocol!=='file:'){history.replaceState(null,'','/tasks/89/jobs/164');api.refresh();}
+root.getElementById('camera-profile').value='default';root.getElementById('camera-profile').dispatchEvent(new Event('change'));
+assert(api.getConfiguration().profile==='default'&&Number(selected().querySelector('circle').getAttribute('cx'))===200,'calibration dropdown can override task automatic selection');
+root.getElementById('camera-axis-preset').value='fluToVf';root.getElementById('camera-axis-preset').dispatchEvent(new Event('change'));
+assert(JSON.stringify(api.getConfiguration().axes)==='["+y","-x","+z"]','axis preset applies signed permutation');
+root.getElementById('camera-axis-preset').value='custom';root.getElementById('camera-axis-preset').dispatchEvent(new Event('change'));
+root.getElementById('camera-axis-x').value='+x';root.getElementById('camera-axis-y').value='+y';root.getElementById('camera-axis-z').value='+z';
+root.getElementById('camera-scale').value='2';root.getElementById('camera-offset-x').value='0.5';
+root.getElementById('camera-apply-coordinates').click();
+assert(api.getConfiguration().scale===2&&Number(selected().querySelector('circle').getAttribute('cx'))===225,'custom axes, units and origin transform projection');
+const millimetres=window.CVATProjectionConfig.configuration({scale:0.001});
+assert(JSON.stringify(api.project([1000,0,2000],camera,true,millimetres))==='[150,50]','millimetres convert to calibration metres before projection');
+root.getElementById('camera-axis-y').value='+x';root.getElementById('camera-apply-coordinates').click();
+assert(!root.getElementById('camera-config-error').hidden&&api.getConfiguration().axes[1]==='+y','invalid duplicate axes show error and preserve valid configuration');
+root.getElementById('camera-config-reset').click();
+assert(api.getConfiguration().profile==='auto'&&api.getConfiguration().scale===1,'reset restores automatic calibration and identity coordinates');
+if(location.protocol!=='file:'){
+history.replaceState(null,'','/tasks/90/jobs/165');api.refresh();
+assert(api.getConfiguration().profile==='auto','coordinate overrides do not leak into another task');
+history.replaceState(null,'','/tasks/89/jobs/164');api.refresh();
+}
+const generic={schema:2,name:'Custom front rig',cameras:{front:{...camera,aliases:['image_02']}}};
+const input=root.getElementById('camera-file'),transfer=new DataTransfer();
+transfer.items.add(new File([JSON.stringify(generic)],'rig.json',{type:'application/json'}));input.files=transfer.files;input.dispatchEvent(new Event('change'));await delay(100);
+const customID=api.getConfiguration().profile;
+assert(customID.startsWith('custom:')&&api.getConfiguration().name==='Custom front rig','JSON file input imports local calibration');
+assert(!groups().length,'different camera name never reuses old camera calibration');
+document.querySelector('.cvat-context-image-title').textContent='image_02.jpg';
+document.querySelector('.cvat-player-filename-wrapper').textContent='drive-A/000123.pcd';api.refresh();
+assert(groups().length===2,'custom camera alias and non-VF frame name are supported');
+api.configure({axes:['-x','+y','+z'],scale:1,offset:[0,0,0]});
+assert(Number(groups().find(g=>g.dataset.clientId==='8').querySelector('circle').getAttribute('cx'))===150,'negative axis changes actual camera overlay');
+const exported=api.exportCalibration();
+assert(exported.schema===2&&exported.profile.cameras.front&&exported.configuration.axes[0]==='-x'&&!exported.profile.tasks,'export includes selected calibration and coordinate settings only');
+api.destroy();await load('../camera-indicator.js');await delay(200);api=window.CVATCameraIndicator;
+assert(api.getConfiguration().profile===customID&&api.getConfiguration().axes[0]==='-x'&&groups().length===2,'imported profile and task coordinates survive component reload');
+let rejected=false;try{api.importCalibration({name:'Bad',cameras:{front:{...camera,T:[[0,0,0,0],[0,0,0,0],[0,0,0,0]]}}});}catch(_){rejected=true;}
+assert(rejected&&api.getConfiguration().profile===customID,'invalid imported calibration does not replace working profile');
+const exportedID=api.importCalibration(exported);
+assert(exportedID!==customID&&api.getConfiguration().axes[0]==='-x'&&groups().length===2,'exported configuration round-trips with transforms intact');
+api.removeCalibration();assert(api.getConfiguration().profile==='auto','removing imported profile returns to automatic mode');
+document.querySelector('.cvat-context-image-title').textContent='front.jpg';
+api.importCalibration({name:'Multiple runs',sequences:{runA:{front:camera},runB:{front:{...camera,T:[[1,0,0,1],[0,1,0,0],[0,0,1,0]]}}},frameSequences:{'000123.pcd':'runA'}});
+assert(groups().length===2&&Number(selected().querySelector('circle').getAttribute('cx'))===200,'explicit frame-to-sequence map supports arbitrary filenames');
+api.configure({sequence:'runB'});
+assert(Number(selected().querySelector('circle').getAttribute('cx'))===300,'manual sequence selection uses selected camera rig');
+api.configure({sequence:'absent'});assert(!groups().length,'missing manual sequence clears projections');
+api.resetConfiguration();
+if(location.protocol!=='file:')history.replaceState(null,'',configOriginalURL);
+document.querySelector('.cvat-context-image-title').textContent='cam01.jpg';document.querySelector('.cvat-player-filename-wrapper').textContent='pointcloud/s01f00.pcd';api.refresh();
+assert(groups().length===2&&JSON.stringify(objects)===original,'project configuration never modifies annotation data');
+// CVAT 2.84 nests the canvas in a transformed image plane, clipped by a viewport.
+const wrapper=document.querySelector('.cvat-context-image-wrapper');
+const image=wrapper.querySelector('canvas');
+const viewport=document.createElement('div');
+viewport.className='cvat-context-image-viewport';
+viewport.style.cssText='position:absolute;left:0;top:40px;width:400px;height:240px;overflow:hidden';
+const plane=document.createElement('div');
+plane.className='cvat-context-image-image-plane';
+plane.style.cssText='position:absolute;width:200px;height:100px;transform-origin:top left;transform:translate(0px,20px) scale(2)';
+image.className='cvat-context-image-canvas';image.style.cssText='position:absolute;width:100%;height:100%';
+wrapper.style.height='280px';plane.append(image);viewport.append(plane);wrapper.append(viewport);api.refresh();
+assert(groups().length===2,'CVAT 2.84 nested camera canvas is projected');
+const nested=selected().querySelector('circle').getBoundingClientRect();
+assert(Math.abs(nested.left+nested.width/2-500)<1&&Math.abs(nested.top+nested.height/2-260)<1,'nested image transform places center correctly');
+const nativeOverlay=document.createElement('div');nativeOverlay.className='cvat-context-image-svg-overlay';
+nativeOverlay.style.cssText='position:absolute;inset:0';plane.append(nativeOverlay);api.refresh();
+assert(groups().length===2,'native camera overlay does not suppress projections');
+plane.style.transform='translate(-200px,-100px) scale(4)';api.refresh();
+const zoomed=selected().querySelector('circle').getBoundingClientRect();
+assert(Math.abs(zoomed.left+zoomed.width/2-500)<1&&Math.abs(zoomed.top+zoomed.height/2-240)<1,'zoom and pan follow image plane');
+let layer=document.querySelector('#cvat-camera-indicator-overlay svg');
+assert(layer.getAttribute('width')==='400'&&layer.getAttribute('height')==='240'&&layer.getAttribute('viewBox')==='200 100 400 240','zoomed overlay clips to viewport, excluding header');
+viewport.style.width='300px';api.refresh();layer=document.querySelector('#cvat-camera-indicator-overlay svg');
+assert(layer.getAttribute('width')==='300','viewport resize updates clipping');
+plane.style.visibility='hidden';api.refresh();assert(!groups().length,'unready hidden image plane produces no overlay');
+plane.style.visibility='';plane.style.transform='translate(-1000px,0) scale(2)';api.refresh();
+assert(!groups().length,'image panned completely outside viewport produces no overlay');
+image.style.cssText='';image.className='';wrapper.append(image);viewport.remove();api.refresh();
+assert(groups().length===2,'legacy camera layout remains supported');
+assert(api.project([0,0,-1],camera)===null&&api.project([50,0,2],camera)===null,'behind camera and offscreen center rejected');
+const rotated=api.corners([0,0,0,0,0,Math.PI/2,4,2,2]);
+assert(Math.abs(rotated[0][0]-1)<1e-9&&Math.abs(rotated[0][1]+2)<1e-9,'CVAT XYZ rotation and dimensions respected');
+const clipped=api.projectEdges([0,0,2,0,0,0,8,0.5,0.5],camera);
+assert(clipped.length>0&&clipped.flat().every(p=>p[0]>=-1e-7&&p[0]<=200+1e-7&&p[1]>=-1e-7&&p[1]<=100+1e-7),'edges crossing frame are clipped within image');
+assert(api.projectEdges([0,0,0.3,0,0,0,0.1,0.1,0.5],camera).flat().flat().every(Number.isFinite),'near-plane crossing produces finite coordinates');
+emit('selected',{clientID:8});assert(selected().dataset.clientId==='8'&&groups().length===2,'selection changes without duplicate markers');
+emit('edited',{state:{clientID:8},points:[0,0,2,0,0,0,0.4,0.4,0.4]});
+assert(Number(selected().querySelector('circle').getAttribute('cx'))===200,'edited box moves immediately');
+emit('setup',{});api.setSettings({scope:'selected'});assert(groups().length===1,'selected-only filter removes other boxes');
+api.setSettings({mode:'center'});assert(selected().querySelectorAll('path').length===1,'center-only mode removes cuboid edges');
+api.setSettings({labels:false});assert(!selected().querySelector('text'),'ID labels can be hidden');
+root.getElementById('camera-enabled').checked=false;root.getElementById('camera-enabled').dispatchEvent(new Event('change'));
+assert(groups().length===0&&!api.getState().enabled,'shared panel checkbox disables overlay');
+api.setSettings({enabled:true,scope:'all',mode:'wireframe',labels:true});
+assert(groups().length===2,'overlay restores after re-enable');
+document.querySelector('.cvat-objects-sidebar-state-active-item').className='';emit('selected',{clientID:null});
+assert(!selected()&&groups().length===2,'deselection retains normal boxes');
+emit('drawn',{state:{points:[-0.5,0,2,0,0,0,0.4,0.4,0.4]}});
+assert(groups().length===3&&selected().textContent.includes('MỚI'),'new cuboid preview appears');
+objects.push(make(12,-0.5));emit('setup',{});assert(groups().length===3&&!selected(),'completed draw becomes a single boxed instance');
+assert(JSON.stringify(objects.slice(0,5))===original,'source annotation data unchanged');
+objects=objects.filter(o=>o.data.clientID!==8);api.refresh();assert(!groups().some(g=>g.dataset.clientId==='8'),'deleted box removed');
+objects[0].data.hidden=true;api.refresh();assert(groups().length===1&&groups()[0].dataset.clientId==='12','hidden boxes removed');
+document.querySelector('.cvat-player-filename-wrapper').textContent='s99f00.pcd';emit('setup',{});assert(!groups().length,'unknown sequence does not reuse old calibration');
+document.querySelector('.cvat-player-filename-wrapper').textContent='s01f01.pcd';objects=[make(20,0)];emit('setup',{});assert(groups().length===1&&groups()[0].dataset.clientId==='20','frame change replaces old box IDs');
+document.querySelector('.cvat-context-image-wrapper').hidden=true;api.refresh();assert(!groups().length,'hidden camera pane produces no overlay');
+document.querySelector('.cvat-context-image-wrapper').hidden=false;objects=[];emit('setup',{});assert(!groups().length,'empty frame clears overlay');
+contrast.setSettings({enabled:false});assert(material.size===1&&material.vertexColors&&material.sizeAttenuation&&canvas.scene.background===background,'disabling contrast restores original material and background');
+api.destroy();contrast.destroy();assert(!window.CVATCameraIndicator&&!window.CVATPointContrast&&!document.getElementById('cvat-camera-indicator-overlay'),'destroy cleans up components');
+
+window.CVATViewerToolsExtension=true;
+let serverFetches=0;window.fetch=async()=>{serverFetches++;throw Error('No server assets');};
+for(const key of ['cvat-camera-overlay-v2','cvat-projection-projects-v1'])localStorage.removeItem(key);
+await load('../camera-indicator.js');await delay(100);api=window.CVATCameraIndicator;
+assert(serverFetches===0&&!api.getState().error&&!groups().length,'extension starts without server calibration endpoint or fetch error');
+document.querySelector('.cvat-player-filename-wrapper').textContent='any-frame.pcd';
+objects=[make(7,0)];api.importCalibration({cameras:{cam01:camera},coordinateSystem:'right-up-out'});
+assert(groups().length===1&&api.getConfiguration().sourceSystem==='right-up-out','extension projects after local JSON import');
+api.destroy();delete window.CVATViewerToolsExtension;
+document.getElementById('result').textContent='PASS: '+checks.length+' checks\n'+checks.join('\n');document.title='PASS '+checks.length;
+}catch(error){document.getElementById('result').textContent='FAIL: '+error.stack;document.title='FAIL'}})();
+</script>

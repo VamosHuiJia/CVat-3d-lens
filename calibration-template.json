@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "name": "Ví dụ camera front — thay K, T, size, D bằng calibration thật",
+  "coordinateSystem": "up-left-out",
+  "cameras": {
+    "front": {
+      "aliases": ["image_02"],
+      "model": "brown",
+      "size": [1920, 1080],
+      "K": [[1000, 0, 960], [0, 1000, 540], [0, 0, 1]],
+      "T": [[0, -1, 0, 0], [0, 0, -1, 0], [1, 0, 0, 0]],
+      "D": [0, 0, 0, 0, 0]
+    }
+  }
+}
